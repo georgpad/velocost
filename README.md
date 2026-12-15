@@ -4,6 +4,42 @@
 
 VeloCost replaces Prometheus/PromQL cardinality limits with a lightweight Go in-cluster agent streaming binary Protobuf telemetry over gRPC into a central ClickHouse OLAP FinOps Engine and a high-density Next.js + ECharts dashboard.
 
+![VeloCost FinOps Command Center](docs/screenshots/01-overview.jpg)
+
+---
+
+## Dashboard Screenshots
+
+### Cost Allocation Explorer
+Slice costs across all 12 Kubernetes cluster components (`Namespace`, `Workload`, `Controller Kind`, `Service`, `Pod`, `Container`, `Node`, `Instance Type`, `Zone`, `Storage Class`, `Capacity`, `Cluster`) with explicit **Idle Slack** attribution and custom time windows.
+
+![Cost Allocation Explorer](docs/screenshots/02-allocations.jpg)
+
+### Clusters & Node Topology
+Multi-cloud cluster health, Spot/Reserved/Autopilot/On-Prem capacity mix, interactive CPU-vs-Memory-vs-Cost utilization matrix, and live node hardware inventory.
+
+![Clusters & Node Topology](docs/screenshots/03-clusters.png)
+
+### GPU & AI FinOps Intelligence
+NVIDIA DCGM telemetry across H100, A100, L4, and A10G fleets — SM utilization, VRAM saturation, live power draw (kW), and idle GPU waste detection.
+
+![GPU & AI FinOps Intelligence](docs/screenshots/04-gpu-finops.jpg)
+
+### Workload Rightsizing Engine
+Native ClickHouse P50 / P95 / P99 quantile analysis across Conservative, Balanced, and Aggressive profiles with copy-ready GitOps YAML diffs and `kubectl patch` commands.
+
+![Workload Rightsizing Engine](docs/screenshots/05-rightsizing.jpg)
+
+### Cost & Egress Anomaly Detection
+Automated rolling 24h baseline vs real-time burn-rate anomaly alerts for compute spikes and cross-AZ / internet egress surges.
+
+![Cost & Egress Anomaly Detection](docs/screenshots/06-anomalies.png)
+
+### Cloud Pricing & Live Rate Sync
+Instant-on-deploy + monthly automatic live cloud pricing sync (AWS, Azure, GCP) persisted in ClickHouse across pod restarts, plus custom rate cards and FOCUS 1.0 CSV export.
+
+![Cloud Pricing & Live Rate Sync](docs/screenshots/07-pricing.jpg)
+
 ---
 
 ## Architecture
@@ -53,7 +89,7 @@ velocost/
 
 ## Key Capabilities
 
-- **Sub-50ms Multi-Dimensional Cost Allocation**: Slice costs by `namespace`, `controller`, `pod`, `cluster`, `node`, `team`, `service`, and `environment` across CPU, Memory, GPU, Persistent Volumes, Cross-AZ / Internet Egress, and explicit Node Idle Slack.
+- **Sub-50ms Multi-Dimensional Cost Allocation**: Slice costs by all 12 Kubernetes cluster components (`namespace`, `controller`, `controller_kind`, `service`, `pod`, `container`, `node`, `instance_type`, `zone`, `storage_class`, `capacity_type`, `cluster`) across CPU, Memory, GPU, Persistent Volumes, Cross-AZ / Internet Egress, and explicit Node Idle Slack — with custom From–To date ranges and configurable auto-refresh.
 - **Deep Cluster & Node Topology**: Inspect per-node utilization scatter plots, Spot/Reserved/On-Demand/Owned capacity mix, architecture (`amd64` / `arm64`), Kubelet version, OS image, pod density, and live DCGM hardware power & VRAM telemetry.
 - **Dedicated GPU & AI FinOps**: Monitor NVIDIA H100, A100, L4, and A10G fleets with SM utilization, VRAM saturation, DCGM wattage, and automatic idle GPU waste detection.
 - **Native ClickHouse P50 / P95 / P99 Rightsizing**: Switch between Conservative, Balanced, and Aggressive risk profiles to flag over-provisioned workloads, OOM/throttling risks, and idle GPUs — complete with copy-ready GitOps YAML diffs and `kubectl patch` commands.
