@@ -1,15 +1,25 @@
-name: Build & Publish VeloCost Images
+name: Build, Test & Auto-Release VeloCost
 
 on:
   push:
     branches: ["main"]
-    tags: ["v*"]
   pull_request:
     branches: ["main"]
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: "Force a specific SemVer bump (or auto-detect from Conventional Commits)"
+        type: choice
+        default: auto
+        options:
+          - auto
+          - patch
+          - minor
+          - major
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   REGISTRY: ghcr.io
@@ -38,9 +48,102 @@ jobs:
         uses: azure/setup-helm@v5
       - run: helm lint deploy/helm/velocost
 
-  publish-images:
+  determine-release:
     needs: test-and-lint
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    outputs:
+      should_release: ${{ steps.semver.outputs.should_release }}
+      version: ${{ steps.semver.outputs.version }}
+      tag: ${{ steps.semver.outputs.tag }}
+      major_minor: ${{ steps.semver.outputs.major_minor }}
+      previous_tag: ${{ steps.semver.outputs.previous_tag }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Calculate next SemVer from Conventional Commits
+        id: semver
+        env:
+          FORCED_BUMP: ${{ inputs.bump || 'auto' }}
+        run: |
+          set -euo pipefail
+
+          LAST_TAG=$(git tag --list 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | head -n 1 || true)
+          if [ -z "$LAST_TAG" ]; then
+            LAST_TAG="v0.0.0"
+          fi
+          echo "previous_tag=${LAST_TAG}" >> "$GITHUB_OUTPUT"
+
+          CLEAN_VER="${LAST_TAG#v}"
+          IFS='.' read -r MAJOR MINOR PATCH <<< "$CLEAN_VER"
+
+          HEAD_MSG=$(git log -1 --format="%s%n%b")
+          if [[ "$FORCED_BUMP" == "auto" ]] && echo "$HEAD_MSG" | grep -qi '\[skip release\]'; then
+            echo "Found [skip release] — skipping release."
+            echo "should_release=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          BUMP="none"
+          if [ "$FORCED_BUMP" != "auto" ]; then
+            BUMP="$FORCED_BUMP"
+          else
+            if git rev-parse "$LAST_TAG" >/dev/null 2>&1; then
+              RANGE="${LAST_TAG}..HEAD"
+            else
+              RANGE="HEAD"
+            fi
+
+            SUBJECTS=$(git log "$RANGE" --format="%s")
+            BODIES=$(git log "$RANGE" --format="%b")
+
+            echo "Commits since ${LAST_TAG}:"
+            echo "$SUBJECTS"
+
+            if echo "$SUBJECTS" | grep -qE '^[a-z]+(\([^)]+\))?!:' || echo "$BODIES" | grep -qE '^BREAKING[ -]CHANGE:'; then
+              BUMP="major"
+            elif echo "$SUBJECTS" | grep -qE '^feat(\([^)]+\))?:'; then
+              BUMP="minor"
+            elif echo "$SUBJECTS" | grep -qE '^(fix|perf|security|refactor|revert|build)(\([^)]+\))?:'; then
+              BUMP="patch"
+            fi
+          fi
+
+          if [ "$BUMP" == "none" ]; then
+            echo "Only non-release commits (docs/chore/ci/test/style) since ${LAST_TAG} — skipping release."
+            echo "should_release=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          case "$BUMP" in
+            major)
+              MAJOR=$((MAJOR + 1))
+              MINOR=0
+              PATCH=0
+              ;;
+            minor)
+              MINOR=$((MINOR + 1))
+              PATCH=0
+              ;;
+            patch)
+              PATCH=$((PATCH + 1))
+              ;;
+          esac
+
+          NEXT_VER="${MAJOR}.${MINOR}.${PATCH}"
+          NEXT_TAG="v${NEXT_VER}"
+          echo "Next release determined: ${LAST_TAG} -> ${NEXT_TAG} (${BUMP})"
+
+          echo "should_release=true" >> "$GITHUB_OUTPUT"
+          echo "version=${NEXT_VER}" >> "$GITHUB_OUTPUT"
+          echo "tag=${NEXT_TAG}" >> "$GITHUB_OUTPUT"
+          echo "major_minor=${MAJOR}.${MINOR}" >> "$GITHUB_OUTPUT"
+
+  publish-images:
+    needs: determine-release
+    if: needs.determine-release.outputs.should_release == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -71,8 +174,8 @@ jobs:
         with:
           images: ${{ env.REGISTRY }}/${{ github.repository_owner }}/velocost-${{ matrix.component }}
           tags: |
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
+            type=raw,value=${{ needs.determine-release.outputs.version }}
+            type=raw,value=${{ needs.determine-release.outputs.major_minor }}
             type=raw,value=latest
 
       - name: Build and push multi-arch image
@@ -86,3 +189,38 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha,scope=${{ matrix.component }}
           cache-to: type=gha,mode=max,scope=${{ matrix.component }}
+
+  create-release:
+    needs: [determine-release, publish-images]
+    if: needs.determine-release.outputs.should_release == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Create Git Tag and GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NEXT_TAG: ${{ needs.determine-release.outputs.tag }}
+          NEXT_VER: ${{ needs.determine-release.outputs.version }}
+          PREV_TAG: ${{ needs.determine-release.outputs.previous_tag }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          set -euo pipefail
+          NOTES=$(cat <<EOF
+          ### Container Images (\`linux/amd64\`, \`linux/arm64\`)
+          - \`ghcr.io/${OWNER}/velocost-agent:${NEXT_VER}\`
+          - \`ghcr.io/${OWNER}/velocost-engine:${NEXT_VER}\`
+          - \`ghcr.io/${OWNER}/velocost-ui:${NEXT_VER}\`
+          EOF
+          )
+          NOTES=$(echo "$NOTES" | sed 's/^          //')
+
+          ARGS=(--target "${GITHUB_SHA}" --title "VeloCost ${NEXT_TAG}" --generate-notes --notes "$NOTES")
+          if git rev-parse "$PREV_TAG" >/dev/null 2>&1; then
+            ARGS+=(--notes-start-tag "$PREV_TAG")
+          fi
+          gh release create "$NEXT_TAG" "${ARGS[@]}"
