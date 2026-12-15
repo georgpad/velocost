@@ -1,0 +1,117 @@
+syntax = "proto3";
+
+package velocost.telemetry.v1;
+
+option go_package = "github.com/velocost/velocost/gen/telemetry/v1;telemetryv1";
+
+// TelemetryService receives real-time cluster cost and resource telemetry
+// from lightweight in-cluster VeloCost agents over gRPC (with optional TLS/mTLS).
+service TelemetryService {
+  // IngestBatch ingests a single telemetry batch from an agent.
+  rpc IngestBatch(TelemetryBatch) returns (IngestResponse);
+
+  // StreamTelemetry accepts a client-side stream of telemetry batches for
+  // ultra-low overhead continuous ingestion.
+  rpc StreamTelemetry(stream TelemetryBatch) returns (IngestResponse);
+
+  // Heartbeat updates cluster liveness and agent capabilities.
+  rpc Heartbeat(ClusterInfo) returns (HeartbeatResponse);
+}
+
+message TelemetryBatch {
+  ClusterInfo cluster = 1;
+  int64 timestamp_unix_ms = 2;
+  uint32 window_seconds = 3;
+  repeated NodeMetric nodes = 4;
+  repeated ContainerMetric containers = 5;
+}
+
+message ClusterInfo {
+  string cluster_id = 1;
+  string display_name = 2;
+  string provider = 3;          // aws, gcp, azure, onprem
+  string region = 4;
+  string k8s_version = 5;
+  string agent_version = 6;
+  bool dcgm_enabled = 7;
+  bool ebpf_enabled = 8;
+  uint32 node_count = 9;
+  uint32 pod_count = 10;
+  uint32 gpu_count = 11;
+  map<string, string> labels = 12;
+}
+
+message NodeMetric {
+  string node_name = 1;
+  string provider_id = 2;
+  string region = 3;
+  string zone = 4;
+  string instance_type = 5;
+  string capacity_type = 6;     // on-demand, spot, reserved, preemptible
+  string architecture = 7;      // amd64, arm64
+  string os_image = 8;
+  string kubelet_version = 9;
+
+  double cpu_capacity_cores = 10;
+  double cpu_allocatable_cores = 11;
+  double cpu_usage_cores = 12;
+
+  uint64 mem_capacity_bytes = 13;
+  uint64 mem_allocatable_bytes = 14;
+  uint64 mem_usage_bytes = 15;
+
+  uint32 gpu_count = 16;
+  string gpu_model = 17;
+  double gpu_utilization_pct = 18;
+  uint64 gpu_mem_used_bytes = 19;
+  uint64 gpu_mem_total_bytes = 20;
+  double gpu_power_watts = 21;
+
+  bool ready = 22;
+  uint32 pod_count = 23;
+  map<string, string> labels = 24;
+}
+
+message ContainerMetric {
+  string node_name = 1;
+  string namespace = 2;
+  string controller_kind = 3;   // Deployment, StatefulSet, DaemonSet, Job, CronJob, Pod
+  string controller_name = 4;
+  string pod_name = 5;
+  string container_name = 6;
+
+  double cpu_request_cores = 7;
+  double cpu_limit_cores = 8;
+  double cpu_usage_cores = 9;
+
+  uint64 mem_request_bytes = 10;
+  uint64 mem_limit_bytes = 11;
+  uint64 mem_usage_bytes = 12;
+
+  double gpu_request = 13;
+  double gpu_usage_pct = 14;
+  uint64 gpu_mem_used_bytes = 15;
+  string gpu_model = 16;
+
+  uint64 pv_bytes = 17;
+  string pv_storage_class = 18;
+
+  uint64 net_rx_bytes = 19;
+  uint64 net_tx_bytes = 20;
+  uint64 net_cross_az_bytes = 21;
+  uint64 net_internet_egress_bytes = 22;
+
+  map<string, string> labels = 23;
+}
+
+message IngestResponse {
+  bool accepted = 1;
+  uint64 nodes_ingested = 2;
+  uint64 containers_ingested = 3;
+  string message = 4;
+}
+
+message HeartbeatResponse {
+  bool ok = 1;
+  int64 server_time_unix_ms = 2;
+}

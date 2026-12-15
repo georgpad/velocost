@@ -1,0 +1,53 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: velocost
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/georgpad/velocost.git
+    targetRevision: main
+    path: deploy/helm/velocost
+    helm:
+      releaseName: velocost
+      valuesObject:
+        clickhouse:
+          enabled: true
+          persistence:
+            enabled: true
+            size: 20Gi
+        agent:
+          enabled: true
+          mode: kubernetes
+          clusterId: prod-cluster
+          clusterName: Production Cluster
+          provider: auto
+          region: auto
+          intervalSeconds: 15
+          dcgm:
+            enabled: false
+        engine:
+          enabled: true
+        ui:
+          enabled: true
+          ingress:
+            enabled: false
+            className: nginx
+            hosts:
+              - host: velocost.example.com
+                paths:
+                  - path: /
+                    pathType: Prefix
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: velocost
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true

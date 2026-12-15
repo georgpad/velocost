@@ -1,0 +1,15 @@
+apiVersion: v2
+name: velocost
+description: Real-time, multi-cloud Kubernetes FinOps agent, ClickHouse OLAP store, central engine, and ECharts UI
+type: application
+version: 1.0.0
+appVersion: "1.0.0"
+keywords:
+  - finops
+  - kubernetes
+  - cost-monitoring
+  - opencost
+  - clickhouse
+  - gpu
+  - argocd
+home: https://github.com/georgpad/velocost

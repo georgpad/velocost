@@ -1,0 +1,21 @@
+# Node / Next.js
+ui/node_modules/
+ui/.next/
+ui/out/
+
+# Go binaries & build output
+**/bin/
+*.exe
+*.test
+*.out
+
+# Environment / Secrets
+.env
+.env.local
+*.pem
+*.key
+
+# IDE
+.vscode/
+.idea/
+.DS_Store

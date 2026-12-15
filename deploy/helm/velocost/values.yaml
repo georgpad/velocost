@@ -1,0 +1,147 @@
+global:
+  imagePullSecrets: []
+
+# Built-in ClickHouse OLAP database (set enabled: false if using an external ClickHouse cluster)
+clickhouse:
+  enabled: true
+  image:
+    repository: clickhouse/clickhouse-server
+    tag: "24.8-alpine"
+    pullPolicy: IfNotPresent
+  database: "velocost"
+  username: "default"
+  password: ""
+  persistence:
+    enabled: true
+    size: 20Gi
+    storageClassName: ""
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      cpu: 2000m
+      memory: 4Gi
+
+# Lightweight in-cluster collector (deployed into every target EKS/GKE/AKS/On-Prem cluster)
+agent:
+  enabled: true
+  replicaCount: 1
+  image:
+    repository: ghcr.io/georgpad/velocost-agent
+    tag: "latest"
+    pullPolicy: Always
+
+  # Cluster metadata reported to the central FinOps engine.
+  # Leave provider/region as "auto" to auto-detect from Node providerID & topology labels.
+  clusterId: "my-cluster"
+  clusterName: "Kubernetes Cluster"
+  provider: "auto"         # auto | aws | gcp | azure | onprem
+  region: "auto"           # auto | us-east-1 | europe-west1 | ...
+  mode: "kubernetes"       # kubernetes (real cluster) | simulator
+  intervalSeconds: 15
+
+  # Leave empty to automatically target the in-cluster velocost-engine service.
+  # Set explicitly on spoke clusters pointing to a central management cluster (e.g. "velocost-grpc.example.com:9090").
+  engineGrpcAddr: ""
+
+  # Optional TLS / mTLS for cross-cluster gRPC ingestion
+  tls:
+    enabled: false
+    caSecretName: ""
+    serverName: ""
+
+  # Optional NVIDIA DCGM Exporter Prometheus endpoint for GPU SM/VRAM/Power telemetry
+  dcgm:
+    enabled: false
+    url: "http://nvidia-dcgm-exporter.gpu-operator.svc.cluster.local:9400/metrics"
+
+  # Optional eBPF network flow collector flag
+  ebpf:
+    enabled: false
+
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 300m
+      memory: 256Mi
+
+  serviceAccount:
+    create: true
+    name: ""
+    annotations: {}
+
+# Central FinOps Engine (disable on spoke clusters; enable on the management cluster)
+engine:
+  enabled: true
+  replicaCount: 1
+  image:
+    repository: ghcr.io/georgpad/velocost-engine
+    tag: "latest"
+    pullPolicy: Always
+  clickhouse:
+    # Leave empty to auto-connect to the bundled ClickHouse service when clickhouse.enabled=true
+    addr: ""
+    database: "velocost"
+    username: "default"
+    password: ""
+  anomalyCheckSec: 30
+  # Live cloud pricing sync: runs immediately on deploy/startup, then monthly (720h), persisted in ClickHouse
+  pricingSync:
+    enabled: true
+    intervalHours: 720
+    # Optional free Google Cloud Billing Catalog API key (leave empty on GKE Workload Identity to auto-authenticate)
+    gcpBillingApiKey: ""
+  # Optional custom/negotiated or on-prem instance rate overrides (JSON array of InstanceRate objects)
+  customPricing: []
+  # Example:
+  # customPricing:
+  #   - provider: onprem
+  #     region: dc-1
+  #     instance_type: my-baremetal-node
+  #     capacity_type: owned
+  #     vcpu: 32
+  #     memory_gib: 128
+  #     hourly_price_usd: 0.72
+  service:
+    type: ClusterIP
+    httpPort: 8080
+    grpcPort: 9090
+  resources:
+    requests:
+      cpu: 200m
+      memory: 256Mi
+    limits:
+      cpu: 1000m
+      memory: 1Gi
+
+# Next.js + ECharts Dashboard UI (enable on the management cluster)
+ui:
+  enabled: true
+  replicaCount: 1
+  image:
+    repository: ghcr.io/georgpad/velocost-ui
+    tag: "latest"
+    pullPolicy: Always
+  service:
+    type: ClusterIP
+    port: 3000
+  ingress:
+    enabled: false
+    className: "nginx"
+    annotations: {}
+    hosts:
+      - host: velocost.local
+        paths:
+          - path: /
+            pathType: Prefix
+    tls: []
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi

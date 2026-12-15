@@ -1,0 +1,106 @@
+{{- if .Values.engine.enabled }}
+{{- $chAddr := .Values.engine.clickhouse.addr }}
+{{- if not $chAddr }}
+{{- $chAddr = printf "%s-clickhouse.%s.svc.cluster.local:9000" .Release.Name .Release.Namespace }}
+{{- end }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}-engine
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/name: velocost-engine
+    app.kubernetes.io/instance: {{ .Release.Name }}
+spec:
+  replicas: {{ .Values.engine.replicaCount }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: velocost-engine
+      app.kubernetes.io/instance: {{ .Release.Name }}
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: velocost-engine
+        app.kubernetes.io/instance: {{ .Release.Name }}
+    spec:
+      {{- with .Values.global.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: engine
+          image: "{{ .Values.engine.image.repository }}:{{ .Values.engine.image.tag }}"
+          imagePullPolicy: {{ .Values.engine.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: 8080
+            - name: grpc
+              containerPort: 9090
+          env:
+            - name: CLICKHOUSE_ADDR
+              value: {{ $chAddr | quote }}
+            - name: CLICKHOUSE_DB
+              value: {{ .Values.engine.clickhouse.database | quote }}
+            - name: CLICKHOUSE_USER
+              value: {{ .Values.engine.clickhouse.username | quote }}
+            - name: CLICKHOUSE_PASSWORD
+              value: {{ .Values.engine.clickhouse.password | quote }}
+            - name: VELOCOST_ANOMALY_CHECK_SEC
+              value: {{ .Values.engine.anomalyCheckSec | quote }}
+            - name: VELOCOST_PRICING_SYNC_ENABLED
+              value: {{ .Values.engine.pricingSync.enabled | quote }}
+            - name: VELOCOST_PRICING_SYNC_HOURS
+              value: {{ .Values.engine.pricingSync.intervalHours | quote }}
+            {{- if .Values.engine.pricingSync.gcpBillingApiKey }}
+            - name: GCP_BILLING_API_KEY
+              value: {{ .Values.engine.pricingSync.gcpBillingApiKey | quote }}
+            {{- end }}
+            {{- if gt (len .Values.engine.customPricing) 0 }}
+            - name: VELOCOST_CUSTOM_PRICING_FILE
+              value: "/etc/velocost/pricing/custom-rates.json"
+            {{- end }}
+          {{- if gt (len .Values.engine.customPricing) 0 }}
+          volumeMounts:
+            - name: custom-pricing
+              mountPath: /etc/velocost/pricing
+              readOnly: true
+          {{- end }}
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 15
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            {{- toYaml .Values.engine.resources | nindent 12 }}
+      {{- if gt (len .Values.engine.customPricing) 0 }}
+      volumes:
+        - name: custom-pricing
+          configMap:
+            name: {{ .Release.Name }}-custom-pricing
+      {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Release.Name }}-engine
+  namespace: {{ .Release.Namespace }}
+spec:
+  type: {{ .Values.engine.service.type }}
+  selector:
+    app.kubernetes.io/name: velocost-engine
+    app.kubernetes.io/instance: {{ .Release.Name }}
+  ports:
+    - name: http
+      port: {{ .Values.engine.service.httpPort }}
+      targetPort: http
+    - name: grpc
+      port: {{ .Values.engine.service.grpcPort }}
+      targetPort: grpc
+{{- end }}

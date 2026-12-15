@@ -1,0 +1,78 @@
+services:
+  clickhouse:
+    image: clickhouse/clickhouse-server:24.8-alpine
+    container_name: velocost-clickhouse
+    ports:
+      - "8123:8123"
+      - "9000:9000"
+    environment:
+      CLICKHOUSE_DB: velocost
+      CLICKHOUSE_USER: default
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: 1
+      CLICKHOUSE_PASSWORD: ""
+    ulimits:
+      nofile:
+        soft: 262144
+        hard: 262144
+    volumes:
+      - clickhouse_data:/var/lib/clickhouse
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "-", "http://127.0.0.1:8123/ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  engine:
+    build:
+      context: ./engine
+      dockerfile: Dockerfile
+    container_name: velocost-engine
+    depends_on:
+      clickhouse:
+        condition: service_healthy
+    ports:
+      - "8080:8080"
+      - "9090:9090"
+    environment:
+      VELOCOST_HTTP_ADDR: ":8080"
+      VELOCOST_GRPC_ADDR: ":9090"
+      CLICKHOUSE_ADDR: "clickhouse:9000"
+      CLICKHOUSE_DB: "velocost"
+      CLICKHOUSE_USER: "default"
+      CLICKHOUSE_PASSWORD: ""
+      VELOCOST_ANOMALY_CHECK_SEC: "20"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "-", "http://127.0.0.1:8080/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  agent:
+    build:
+      context: ./agent
+      dockerfile: Dockerfile
+    container_name: velocost-agent-sim
+    depends_on:
+      engine:
+        condition: service_healthy
+    environment:
+      VELOCOST_MODE: "simulator"
+      VELOCOST_ENGINE_GRPC_ADDR: "engine:9090"
+      VELOCOST_INTERVAL_SEC: "15"
+      VELOCOST_SIM_BACKFILL_HOURS: "24"
+
+  ui:
+    build:
+      context: ./ui
+      dockerfile: Dockerfile
+    container_name: velocost-ui
+    depends_on:
+      engine:
+        condition: service_healthy
+    ports:
+      - "3000:3000"
+    environment:
+      ENGINE_INTERNAL_URL: "http://engine:8080"
+
+volumes:
+  clickhouse_data:

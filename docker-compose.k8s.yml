@@ -1,0 +1,17 @@
+# Override for streaming REAL Kubernetes cluster data into your local Docker Compose stack.
+# Usage:
+#   docker compose -f docker-compose.yml -f docker-compose.k8s.yml up --build -d
+services:
+  agent:
+    container_name: velocost-agent-k8s
+    environment:
+      VELOCOST_MODE: "kubernetes"
+      VELOCOST_ENGINE_GRPC_ADDR: "engine:9090"
+      VELOCOST_CLUSTER_ID: "${VELOCOST_CLUSTER_ID:-my-real-cluster}"
+      VELOCOST_CLUSTER_NAME: "${VELOCOST_CLUSTER_NAME:-My Kubernetes Cluster}"
+      VELOCOST_PROVIDER: "${VELOCOST_PROVIDER:-auto}"
+      VELOCOST_REGION: "${VELOCOST_REGION:-auto}"
+      VELOCOST_INTERVAL_SEC: "15"
+      KUBECONFIG: "/root/.kube/config"
+    volumes:
+      - "${HOME}/.kube:/root/.kube:ro"

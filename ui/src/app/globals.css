@@ -1,0 +1,43 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html,
+  body {
+    background-color: #060911;
+    color: #e2e8f0;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: #0b101d;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: #1e2c48;
+    border-radius: 9999px;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: #2f436b;
+  }
+}
+
+.vc-card {
+  @apply rounded-xl border border-slate-800/80 bg-[#0b111e]/95 shadow-lg shadow-black/20 backdrop-blur-sm;
+}
+
+.vc-card-hover {
+  @apply transition-colors duration-150 hover:border-cyan-500/40 hover:bg-[#0f172a];
+}
+
+.vc-mono {
+  font-variant-numeric: tabular-nums;
+}
